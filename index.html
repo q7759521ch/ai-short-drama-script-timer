@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>秒镜 ScriptTimer｜AI 短剧台词计时与分镜拆分器</title>
+<meta name="description" content="粘贴中文短剧台词，本地估算每句时长，自动拆成 3/5/8 秒镜头，导出 Markdown 分镜表、CSV 与 SRT。不上传剧本。">
+<style>
+:root{
+  --bg:#f6f1e7; --panel:#fffdf8; --ink:#23201b; --muted:#756c5f; --line:#e4dac8;
+  --accent:#e4572e; --accent2:#177e70; --warn:#b7791f; --bad:#c0392b; --chip:#f0e7d6;
+  --shadow:0 10px 30px rgba(60,45,20,.10); --radius:16px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+a{color:var(--accent2)}
+header{max-width:1180px;margin:0 auto;padding:34px 20px 10px}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logo{width:52px;height:52px;border-radius:14px;background:var(--ink);color:#ffd166;display:grid;place-items:center;font-size:26px;font-weight:800;box-shadow:var(--shadow)}
+h1{margin:0;font-size:clamp(26px,4vw,40px);letter-spacing:.02em}
+h1 .en{color:var(--muted);font-size:.55em;font-weight:600}
+.tagline{margin:10px 0 0;color:var(--muted);max-width:760px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.badge{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:13px;color:#5c5344}
+main{max-width:1180px;margin:0 auto;padding:18px 20px 50px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px}
+.card h2{margin:0 0 6px;font-size:19px}
+.hint{color:var(--muted);font-size:14px;margin:0 0 14px}
+textarea{width:100%;min-height:340px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff;font:15px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,"PingFang SC",monospace;color:var(--ink)}
+textarea:focus,input:focus,select:focus,button:focus-visible{outline:3px solid rgba(23,126,112,.35);outline-offset:1px}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin:16px 0}
+@media(max-width:560px){.controls{grid-template-columns:1fr}}
+label{font-size:14px;color:var(--muted);display:block}
+label output{color:var(--ink);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{width:100%;margin-top:6px;padding:9px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
+.btnrow{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px 16px;font-size:14.5px;cursor:pointer;color:var(--ink)}
+button:hover{border-color:var(--accent2)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+button.teal{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--chip);border-radius:12px;padding:10px 12px;text-align:center}
+.stat b{display:block;font-size:21px;line-height:1.25}
+.stat span{font-size:12px;color:var(--muted);white-space:nowrap}
+.warnbox{border:1px solid #ecd9ae;background:#fdf6e0;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:14.5px}
+.warnbox:empty{display:none}
+.warnbox ul{margin:6px 0 0;padding-left:20px}
+.shot{border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-bottom:11px;background:#fff}
+.shot-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:14px}
+.shot-no{font-weight:800;color:var(--accent)}
+.shot-time{color:var(--muted);font-variant-numeric:tabular-nums}
+.shot-dur{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.bar{height:6px;background:var(--chip);border-radius:99px;margin:8px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent2);border-radius:99px}
+.bar i.over{background:var(--bad)}
+.shot p{margin:4px 0}
+.speaker{font-weight:700;color:var(--accent2)}
+.scene{color:var(--muted);font-size:14px}
+.flag{display:inline-block;background:#ffe3d6;color:#9a3a14;border-radius:6px;padding:0 7px;font-size:12.5px;margin-left:7px;vertical-align:1px}
+.flag.long{background:#fbe3e0;color:var(--bad)}
+.empty{color:var(--muted);text-align:center;padding:44px 10px;border:1.5px dashed var(--line);border-radius:12px}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:700}
+.line-detail{font-size:14px;border-top:1px solid var(--line);padding:8px 2px;display:flex;gap:10px}
+.line-detail .t{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 44px;color:var(--muted);font-size:14px}
+code{background:var(--chip);padding:1px 6px;border-radius:6px;font-size:.92em}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo" aria-hidden="true">秒</div>
+    <h1>秒镜 <span class="en">ScriptTimer</span></h1>
+  </div>
+  <p class="tagline">AI 短剧台词计时与分镜拆分器：粘贴台词，估算每句时长，自动拆成 3 / 5 / 8 秒镜头，导出分镜表与字幕。全部在你的浏览器本地运行，剧本不上传。</p>
+  <div class="badges"><span class="badge">免费开源</span><span class="badge">不上传 · 无追踪</span><span class="badge">单文件可离线用</span><span class="badge">导出 Markdown / CSV / SRT</span></div>
+</header>
+
+<main>
+  <section class="card" aria-label="输入剧本">
+    <h2>1. 粘贴剧本</h2>
+    <p class="hint">一行一句，格式 <code>角色：台词</code>；<code>【场景】</code> 单独一行会强制切镜；在笑点句末加 <code>★</code> 或 <code>[包袱]</code> 可标记包袱。没有角色名的行按旁白计。</p>
+    <textarea id="input" spellcheck="false" aria-label="剧本台词"></textarea>
+    <div class="controls">
+      <label>语速 <output id="rateOut">260</output> 字/分钟
+        <input type="range" id="rate" min="180" max="360" step="10" value="260">
+      </label>
+      <label>目标镜头时长
+        <select id="shotTarget"><option value="3">3 秒（快节奏）</option><option value="5" selected>5 秒（常用）</option><option value="8">8 秒（慢节奏）</option></select>
+      </label>
+      <label>句间停顿
+        <select id="linePause"><option value="0.1">0.1 秒（紧凑）</option><option value="0.25" selected>0.25 秒（自然）</option><option value="0.5">0.5 秒（喜剧留白）</option></select>
+      </label>
+    </div>
+    <div class="btnrow">
+      <button class="primary" id="sampleBtn" type="button">载入示例剧本</button>
+      <button id="importBtn" type="button">导入 .txt / .md</button>
+      <input type="file" id="file" accept=".txt,.md,text/plain" hidden>
+      <button id="clearBtn" type="button">清空</button>
+    </div>
+    <p class="hint" style="margin-top:14px">免费入门包：<a href="starter-pack.md">10 个前 3 秒钩子 + 7 镜喜剧骨架 + 逻辑检查清单</a>。语速只是估算，正式生成前请朗读一遍校准。</p>
+  </section>
+
+  <section class="card" aria-label="拆分结果">
+    <h2>2. 时长与分镜</h2>
+    <p class="hint">改动左侧台词或参数，结果实时更新。</p>
+    <div class="stats">
+      <div class="stat"><b id="stTotal">0.0s</b><span>预计总时长</span></div>
+      <div class="stat"><b id="stLines">0</b><span>台词句数</span></div>
+      <div class="stat"><b id="stShots">0</b><span>镜头数</span></div>
+      <div class="stat"><b id="stPunch">0</b><span>包袱标记</span></div>
+      <div class="stat"><b id="stDensity">—</b><span>平均包袱间隔</span></div>
+    </div>
+    <div class="warnbox" id="warnings" role="status"></div>
+    <div id="shots"><div class="empty">粘贴台词后，这里会生成分镜表。</div></div>
+    <details id="lineDetailsWrap" hidden>
+      <summary>逐句时长明细</summary>
+      <div id="lineDetails"></div>
+    </details>
+    <div class="btnrow">
+      <button class="teal" id="dlMd" type="button">下载分镜表 .md</button>
+      <button id="dlCsv" type="button">下载 .csv</button>
+      <button id="dlSrt" type="button">下载字幕 .srt</button>
+      <button id="copyMd" type="button">复制 Markdown</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>隐私：本页无统计脚本、无远程字体与 CDN，台词只保存在你浏览器的 localStorage（点「清空」即删除），导出文件在本机生成。时长为启发式估算，不保证与真人配音或 AI 生成结果一致。MIT 开源，欢迎在 GitHub 提 Issue 反馈你想要的功能。</p>
+</footer>
+
+<script id="app-logic">
+"use strict";
+/* 秒镜 ScriptTimer 核心逻辑：纯函数，可在浏览器与 Node 测试中复用 */
+var ScriptTimer = (function () {
+  var PUNCH_RE = /(★|\[包袱\]|\[笑点\])/g;
+  var SCENE_RE = /^【(.+)】$/;
+  var SPEAKER_RE = /^([^：:]{1,14})[：:]\s*(.+)$/;
+
+  function spokenUnits(text) {
+    var units = 0, latin = 0;
+    for (var ch of text) {
+      if (/[\u4e00-\u9fff\u3400-\u4dbf\u3040-\u30ff\uac00-\ud7af]/.test(ch)) units += 1;
+      else if (/[A-Za-z]/.test(ch)) latin += 1;
+      else if (/[0-9]/.test(ch)) units += 0.7;
+    }
+    return units + latin / 4.5; // 英文约 4.5 字母 ≈ 1 个汉字时长
+  }
+
+  function punctuationPause(text) {
+    var p = 0;
+    for (var ch of text) {
+      if ("，、；：".indexOf(ch) >= 0) p += 0.16;
+      else if ("。！？!?".indexOf(ch) >= 0) p += 0.32;
+      else if (ch === "…") p += 0.3;
+      else if (ch === "—") p += 0.22;
+    }
+    return p;
+  }
+
+  function lineDuration(text, rate, linePause) {
+    var units = spokenUnits(text);
+    if (units === 0) return 0;
+    var d = units / rate * 60 + punctuationPause(text) + linePause;
+    return Math.max(0.8, d);
+  }
+
+  function parseScript(text, opts) {
+    opts = opts || {};
+    var rate = opts.rate || 260, linePause = opts.linePause == null ? 0.25 : opts.linePause;
+    var lines = [];
+    String(text || "").split(/\r?\n/).forEach(function (raw) {
+      var s = raw.trim();
+      if (!s) return;
+      var scene = s.match(SCENE_RE);
+      if (scene) { lines.push({ type: "scene", speaker: "", text: scene[1].trim(), punchline: false, duration: 0, units: 0 }); return; }
+      var punchline = PUNCH_RE.test(s); PUNCH_RE.lastIndex = 0;
+      s = s.replace(PUNCH_RE, "").trim();
+      var speaker = "旁白", body = s, m = s.match(SPEAKER_RE);
+      if (m && !/https?/i.test(m[1]) && m[1].indexOf(" ") < 0) { speaker = m[1].trim(); body = m[2].trim(); }
+      body = body.replace(/^（[^）]*）\s*/, ""); // 去掉句首舞台提示再计时
+      lines.push({
+        type: "line", speaker: speaker, text: body, punchline: punchline,
+        units: Math.round(spokenUnits(body) * 10) / 10,
+        duration: Math.round(lineDuration(body, rate, linePause) * 100) / 100
+      });
+    });
+    return lines;
+  }
+
+  function splitLongLine(line, target, opts) {
+    if (line.duration <= target * 1.5) return [line];
+    var clauses = line.text.split(/(?<=[，。！？；…])/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (clauses.length < 2) return [line];
+    var parts = [], buf = "";
+    clauses.forEach(function (c) {
+      var trial = buf + c;
+      if (buf && lineDuration(trial, opts.rate, opts.linePause) > target * 1.2) { parts.push(buf); buf = c; }
+      else buf = trial;
+    });
+    if (buf) parts.push(buf);
+    return parts.map(function (p, i) {
+      return { type: "line", speaker: line.speaker, text: p, punchline: line.punchline && i === parts.length - 1,
+        units: Math.round(spokenUnits(p) * 10) / 10,
+        duration: Math.round(lineDuration(p, opts.rate, opts.linePause) * 100) / 100, splitFrom: true };
+    });
+  }
+
+  function buildShots(lines, opts) {
+    opts = opts || {};
+    var target = opts.shotTarget || 5;
+    var expanded = [];
+    lines.forEach(function (l) {
+      if (l.type === "scene") expanded.push(l);
+      else splitLongLine(l, target, opts).forEach(function (p) { expanded.push(p); });
+    });
+    var shots = [], cur = null, clock = 0;
+    function open(scene) { cur = { scene: scene || "", lines: [], duration: 0, start: clock }; }
+    function close() {
+      if (cur && cur.lines.length) { cur.end = clock; shots.push(cur); }
+      cur = null;
+    }
+    expanded.forEach(function (l) {
+      if (l.type === "scene") { close(); open(l.text); return; }
+      if (!cur) open("");
+      if (cur.lines.length && cur.duration + l.duration > target * 1.25) { close(); open(""); }
+      cur.lines.push(l); cur.duration += l.duration; clock += l.duration;
+      if (cur.duration >= target || (l.punchline && cur.duration >= target * 0.6)) close();
+    });
+    close();
+    shots.forEach(function (s, i) {
+      s.index = i + 1;
+      s.duration = Math.round(s.duration * 100) / 100;
+      s.punchlines = s.lines.filter(function (l) { return l.punchline; }).length;
+    });
+    return shots;
+  }
+
+  function analyze(text, opts) {
+    opts = opts || {};
+    opts.rate = opts.rate || 260;
+    opts.linePause = opts.linePause == null ? 0.25 : opts.linePause;
+    opts.shotTarget = opts.shotTarget || 5;
+    var lines = parseScript(text, opts);
+    var shots = buildShots(lines, opts);
+    var spoken = lines.filter(function (l) { return l.type === "line"; });
+    var total = Math.round(shots.reduce(function (a, s) { return a + s.duration; }, 0) * 10) / 10;
+    var punch = spoken.filter(function (l) { return l.punchline; }).length;
+    var warnings = [];
+    if (spoken.length && spoken[0].duration > 3.5) warnings.push("第一句预计 " + spoken[0].duration.toFixed(1) + " 秒，前 3 秒钩子可能太慢，考虑先抛冲突再解释。");
+    spoken.forEach(function (l) {
+      if (l.duration > 7) warnings.push("长句（" + l.duration.toFixed(1) + " 秒）：" + l.speaker + "「" + l.text.slice(0, 24) + "…」考虑拆句或删信息播报。");
+    });
+    if (total >= 20 && punch === 0) warnings.push("全片没有标记包袱（句末加 ★）。喜剧短剧建议每 5–7 秒有一个笑点/揭示/翻转。");
+    if (punch > 0 && total / punch > 10) warnings.push("包袱平均间隔约 " + Math.round(total / punch) + " 秒，偏稀；可在中段加一次升级或反应镜头。");
+    if (total > 0 && total < 15) warnings.push("预计总时长只有 " + total + " 秒，可能还没建立冲突就结束了。");
+    return { lines: lines, spoken: spoken, shots: shots, total: total, punchlines: punch,
+      density: punch ? Math.round(total / punch * 10) / 10 : null, warnings: warnings };
+  }
+
+  function fmt(t) {
+    var m = Math.floor(t / 60), s = t - m * 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s.toFixed(1);
+  }
+  function srtTime(t) {
+    var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60),
+        ms = Math.round((t - Math.floor(t)) * 1000);
+    function p(n, w) { return String(n).padStart(w, "0"); }
+    return p(h, 2) + ":" + p(m, 2) + ":" + p(s, 2) + "," + p(ms, 3);
+  }
+  function shotText(shot) {
+    return shot.lines.map(function (l) { return l.speaker + "：" + l.text + (l.punchline ? " ★" : ""); }).join(" / ");
+  }
+  function toMarkdown(result) {
+    var out = ["# 分镜表（秒镜 ScriptTimer 生成）", "",
+      "预计总时长：" + result.total + " 秒｜镜头：" + result.shots.length + "｜包袱：" + result.punchlines, "",
+      "| 镜号 | 时间 | 时长 | 场景 | 台词 |", "|---|---|---|---|---|"];
+    result.shots.forEach(function (s) {
+      out.push("| " + s.index + " | " + fmt(s.start) + "–" + fmt(s.end) + " | " + s.duration.toFixed(1) + "s | " +
+        (s.scene || "—") + " | " + shotText(s).replace(/\|/g, "｜") + " |");
+    });
+    return out.join("\n") + "\n";
+  }
+  function csvCell(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }
+  function toCSV(result) {
+    var rows = [["shot", "start_s", "end_s", "duration_s", "scene", "lines", "punchlines"].join(",")];
+    result.shots.forEach(function (s) {
+      rows.push([s.index, s.start.toFixed(2), s.end.toFixed(2), s.duration.toFixed(2),
+        csvCell(s.scene || ""), csvCell(shotText(s)), s.punchlines].join(","));
+    });
+    return "\ufeff" + rows.join("\n") + "\n";
+  }
+  function toSRT(result) {
+    return result.shots.map(function (s, i) {
+      return (i + 1) + "\n" + srtTime(s.start) + " --> " + srtTime(s.end) + "\n" +
+        s.lines.map(function (l) { return l.speaker + "：" + l.text; }).join("\n") + "\n";
+    }).join("\n");
+  }
+  return { parseScript: parseScript, buildShots: buildShots, analyze: analyze,
+    toMarkdown: toMarkdown, toCSV: toCSV, toSRT: toSRT, fmt: fmt, spokenUnits: spokenUnits };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = ScriptTimer;
+</script>
+
+<script>
+(function () {
+  var SAMPLE = [
+    "【办公室·下午】",
+    "橘总：会议提前了，现在就开！",
+    "阿金：老板，那我呢？议题是啥？",
+    "橘总：提前开会，提前下班！",
+    "牧姐：说重点。先点名，还是你定的流程。",
+    "小仓：记下了！",
+    "鹉哥：零食柜没开会不开柜，今天这批三点回收——老板刚才是这么说的。★",
+    "牧姐：我已经处理好了。一人一份。",
+    "阿金：那我也要亲自品控！",
+    "橘总：先救老板！★"
+  ].join("\n");
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $("input"), result = null;
+  try { input.value = localStorage.getItem("scripttimer-text") || ""; } catch (e) {}
+  if (!input.value) input.value = SAMPLE;
+
+  function opts() {
+    return { rate: +$("rate").value, shotTarget: +$("shotTarget").value, linePause: +$("linePause").value };
+  }
+  function esc(s) { return s.replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  function render() {
+    $("rateOut").textContent = $("rate").value;
+    result = ScriptTimer.analyze(input.value, opts());
+    try { localStorage.setItem("scripttimer-text", input.value); } catch (e) {}
+    $("stTotal").textContent = result.total.toFixed(1) + "s";
+    $("stLines").textContent = result.spoken.length;
+    $("stShots").textContent = result.shots.length;
+    $("stPunch").textContent = result.punchlines;
+    $("stDensity").textContent = result.density ? result.density + "s" : "—";
+    $("warnings").innerHTML = result.warnings.length
+      ? "<strong>检查提醒</strong><ul>" + result.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" : "";
+    var target = opts().shotTarget;
+    $("shots").innerHTML = result.shots.length ? result.shots.map(function (s) {
+      var pct = Math.min(100, s.duration / (target * 1.25) * 100);
+      return '<article class="shot"><div class="shot-head"><span class="shot-no">镜 ' + s.index + '</span>' +
+        '<span class="shot-time">' + ScriptTimer.fmt(s.start) + "–" + ScriptTimer.fmt(s.end) + "</span>" +
+        (s.scene ? '<span class="scene">【' + esc(s.scene) + "】</span>" : "") +
+        '<span class="shot-dur">' + s.duration.toFixed(1) + "s</span></div>" +
+        '<div class="bar"><i class="' + (s.duration > target * 1.25 ? "over" : "") + '" style="width:' + pct + '%"></i></div>' +
+        s.lines.map(function (l) {
+          return "<p><span class=\"speaker\">" + esc(l.speaker) + "：</span>" + esc(l.text) +
+            (l.punchline ? '<span class="flag">包袱</span>' : "") +
+            (l.duration > 7 ? '<span class="flag long">长句 ' + l.duration.toFixed(1) + "s</span>" : "") + "</p>";
+        }).join("") + "</article>";
+    }).join("") : '<div class="empty">粘贴台词后，这里会生成分镜表。</div>';
+    $("lineDetailsWrap").hidden = !result.spoken.length;
+    $("lineDetails").innerHTML = result.spoken.map(function (l) {
+      return '<div class="line-detail"><span><span class="speaker">' + esc(l.speaker) + "：</span>" + esc(l.text) +
+        '</span><span class="t">' + l.units + " 字 · " + l.duration.toFixed(1) + "s</span></div>";
+    }).join("");
+  }
+  ["input", "rate", "shotTarget", "linePause"].forEach(function (id) {
+    $(id).addEventListener("input", render); $(id).addEventListener("change", render);
+  });
+  $("sampleBtn").addEventListener("click", function () { input.value = SAMPLE; render(); });
+  $("clearBtn").addEventListener("click", function () {
+    input.value = ""; try { localStorage.removeItem("scripttimer-text"); } catch (e) {} render(); input.focus();
+  });
+  $("importBtn").addEventListener("click", function () { $("file").click(); });
+  $("file").addEventListener("change", function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    f.text().then(function (t) { input.value = t; render(); });
+  });
+  function download(name, text, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 500);
+  }
+  $("dlMd").addEventListener("click", function () { download("storyboard.md", ScriptTimer.toMarkdown(result), "text/markdown"); });
+  $("dlCsv").addEventListener("click", function () { download("storyboard.csv", ScriptTimer.toCSV(result), "text/csv"); });
+  $("dlSrt").addEventListener("click", function () { download("subtitles.srt", ScriptTimer.toSRT(result), "text/plain"); });
+  $("copyMd").addEventListener("click", function () {
+    var btn = this;
+    navigator.clipboard.writeText(ScriptTimer.toMarkdown(result)).then(function () {
+      btn.textContent = "已复制 ✓"; setTimeout(function () { btn.textContent = "复制 Markdown"; }, 1600);
+    });
+  });
+  render();
+})();
+</script>
+</body>
+</html>
